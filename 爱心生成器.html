@@ -190,6 +190,7 @@
       align-items: center;
       justify-content: center;
       gap: 0.55em;
+      min-height: 38px;
       padding: 0.72em 1.35em;
       border: 1px solid rgba(255, 255, 255, 0.13);
       border-radius: 999px;
@@ -217,6 +218,12 @@
     }
 
     .toolbar button:active { transform: translateY(0) scale(0.965); }
+
+    .toolbar button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
 
     .toolbar button:focus-visible {
       outline: 2px solid var(--accent-2);
@@ -253,6 +260,31 @@
     }
 
     .toolbar button:hover .swatch { transform: rotate(180deg) scale(1.15); }
+
+    #soundBtn .ico {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #soundBtn[aria-pressed="true"] .ico {
+      animation: sound-beat 1.5s ease-in-out infinite;
+    }
+
+    #soundBtn[aria-pressed="false"] {
+      color: rgba(255, 238, 246, 0.56);
+    }
+
+    #soundBtn[aria-pressed="false"] .ico {
+      opacity: 0.42;
+      animation: none;
+    }
+
+    @keyframes sound-beat {
+      0%, 100% { transform: scale(1); opacity: 0.78; }
+      14% { transform: scale(1.32); opacity: 1; }
+      28% { transform: scale(1.05); opacity: 0.9; }
+      42% { transform: scale(1.2); opacity: 1; }
+      58% { transform: scale(1); opacity: 0.78; }
+    }
 
     .hint {
       display: flex;
@@ -299,8 +331,16 @@
     @media (max-width: 560px) {
       .eyebrow { letter-spacing: 0.24em; text-indent: 0.24em; }
       .subtitle { letter-spacing: 0.08em; }
-      .toolbar button { padding: 0.7em 1.05em; letter-spacing: 0.04em; }
+      .toolbar button { padding: 0.7em 1.05em; letter-spacing: 0.03em; }
       .hint { letter-spacing: 0.1em; font-size: 10px; }
+    }
+
+    @media (max-width: 440px) {
+      .toolbar {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        justify-content: center;
+      }
     }
 
     @media (max-height: 600px) {
@@ -312,7 +352,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .orb, .pulse-dot { animation: none; }
+      .orb, .pulse-dot, #soundBtn[aria-pressed="true"] .ico { animation: none; }
       .toolbar button, .swatch { transition: none; }
     }
   </style>
@@ -326,9 +366,9 @@
 
   <main class="app">
     <header class="masthead">
-      <p class="eyebrow">A LITTLE HEART · JUST FOR YOU</p>
-      <h1>为你，<em>生成一颗心</em></h1>
-      <p class="subtitle">把没说出口的心意，交给每一次怦然。</p>
+      <p class="eyebrow" id="eyebrow">A LITTLE HEART · JUST FOR YOU</p>
+      <h1 id="headline">为你，<em>生成一颗心</em></h1>
+      <p class="subtitle" id="subtitle">把没说出口的心意，交给每一次怦然。</p>
     </header>
 
     <section class="stage" id="stage" aria-label="粒子爱心">
@@ -344,12 +384,15 @@
       <button id="themeBtn" type="button">
         <span class="swatch" aria-hidden="true"></span>换个颜色
       </button>
+      <button id="soundBtn" type="button" aria-pressed="true" aria-label="关闭音效">
+        <span class="ico" aria-hidden="true">♪</span><span id="soundLabel">音效：开</span>
+      </button>
       <button id="saveBtn" type="button">
         <span class="ico" aria-hidden="true">↓</span>保存图片
       </button>
     </div>
 
-    <p class="hint"><span class="pulse-dot" aria-hidden="true"></span>轻触爱心，看它为你心跳加速</p>
+    <p class="hint"><span class="pulse-dot" aria-hidden="true"></span><span id="hintText">轻触爱心，看它为你心跳加速</span></p>
   </main>
 
   <p class="sr-only" id="live" aria-live="polite"></p>
@@ -362,7 +405,14 @@
     const stage = document.getElementById("stage");
     const ctx = canvas.getContext("2d", { alpha: true });
     const live = document.getElementById("live");
+    const eyebrow = document.getElementById("eyebrow");
+    const headline = document.getElementById("headline");
+    const subtitle = document.getElementById("subtitle");
+    const hintText = document.getElementById("hintText");
+    const soundBtn = document.getElementById("soundBtn");
+    const soundLabel = document.getElementById("soundLabel");
     const TAU = Math.PI * 2;
+    const CALM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     /* ───────────── 配色 ───────────── */
     const THEMES = [
@@ -375,6 +425,7 @@
         orbA: "#7e1c49",
         orbB: "#3f1c5c",
         orbC: "#4d1c2e",
+        chimeRoot: 523.25,
         colors: ["#ff4d86", "#ff75aa", "#ffa8cd", "#ffe0ed", "#ffd27a"]
       },
       {
@@ -386,6 +437,7 @@
         orbA: "#1b2f7c",
         orbB: "#4d1f72",
         orbC: "#1b2660",
+        chimeRoot: 587.33,
         colors: ["#6f8cff", "#8ea2ff", "#b8c7ff", "#e6ebff", "#ffd6f2"]
       },
       {
@@ -397,6 +449,7 @@
         orbA: "#77351e",
         orbB: "#4b1f4c",
         orbC: "#5b2a1b",
+        chimeRoot: 659.25,
         colors: ["#ff7a59", "#ff9d6e", "#ffc59c", "#ffe9c9", "#ff6b8a"]
       },
       {
@@ -408,15 +461,84 @@
         orbA: "#0f5a58",
         orbB: "#213d7b",
         orbC: "#0d4441",
+        chimeRoot: 440,
         colors: ["#34d3b3", "#67e8d0", "#a7f3e0", "#e6fff7", "#ffe7a3"]
       }
     ];
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let themeIndex = 0;
-    let theme = THEMES[0];
+    /* ───────────── 每次生成都会更换的文案 ───────────── */
+    const COPIES = [
+      {
+        eyebrow: "A LITTLE HEART · JUST FOR YOU",
+        title: "为你，<em>生成一颗心</em>",
+        subtitle: "把没说出口的心意，交给每一次怦然。"
+      },
+      {
+        eyebrow: "A SOFT PULSE · ONLY FOR YOU",
+        title: "把想念，<em>折成一颗心</em>",
+        subtitle: "愿这颗小小的心，替你奔赴想念的人。"
+      },
+      {
+        eyebrow: "A TINY UNIVERSE · ALL YOURS",
+        title: "漫天星辰，<em>都不及你</em>",
+        subtitle: "万千星光里，我只为你亮起这一颗。"
+      },
+      {
+        eyebrow: "A LITTLE WISH · SENT WITH LOVE",
+        title: "把今天的浪漫，<em>都给你</em>",
+        subtitle: "愿所有美好，都恰好向你而来。"
+      },
+      {
+        eyebrow: "A QUIET BEAT · CALLED YOU",
+        title: "每一次心跳，<em>都是你</em>",
+        subtitle: "有些喜欢，藏不住，也不必藏。"
+      },
+      {
+        eyebrow: "A LITTLE ROMANCE · MADE FOR YOU",
+        title: "这一刻，<em>心动有了形状</em>",
+        subtitle: "在屏幕中央，让每一次心跳都有形状。"
+      },
+      {
+        eyebrow: "A LITTLE SECRET · TOLD BY HEART",
+        title: "想说的话，<em>都藏在这颗心里</em>",
+        subtitle: "话到嘴边，就让它替我说给你听。"
+      },
+      {
+        eyebrow: "A WARM WISH · JUST FOR YOU",
+        title: "愿你被偏爱，<em>被温柔以待</em>",
+        subtitle: "今天也要记得，你值得被好好爱着。"
+      },
+      {
+        eyebrow: "A TENDER THOUGHT · AT THIS MOMENT",
+        title: "忽然想起你，<em>心就动了</em>",
+        subtitle: "原来想念一个人，真的会听见心跳。"
+      },
+      {
+        eyebrow: "A LOVING HEART · BEATING FOR YOU",
+        title: "这颗心，<em>只为你跳动</em>",
+        subtitle: "不为风，不为月，只为你。"
+      }
+    ];
+
+    /* ───────────── 组成爱心的八种元素 ───────────── */
+    const MOTIFS = [
+      { id: "spark", name: "星芒", countScale: 0.86, sizes: [0.82, 1.55], spin: 0.6, tilt: 0, edgeBias: 0.46, bigChance: 0.08 },
+      { id: "petal", name: "花瓣", countScale: 0.93, sizes: [0.82, 1.58], spin: 0.55, tilt: 0, edgeBias: 0.46, bigChance: 0.06 },
+      { id: "heart", name: "小爱心", countScale: 0.9, sizes: [0.68, 1.3], spin: 0.45, tilt: 0.5, edgeBias: 0.45, bigChance: 0.06 },
+      { id: "note", name: "音符", countScale: 0.82, sizes: [0.85, 1.62], spin: 0.45, tilt: 0.4, edgeBias: 0.45, bigChance: 0.05 },
+      { id: "snow", name: "雪花", countScale: 0.8, sizes: [0.85, 1.62], spin: 0.5, tilt: 0, edgeBias: 0.46, bigChance: 0.05 },
+      { id: "bubble", name: "泡泡", countScale: 0.85, sizes: [0.66, 1.32], spin: 0.35, tilt: 0, edgeBias: 0.44, bigChance: 0.06 },
+      { id: "firefly", name: "流萤", countScale: 1, sizes: [0.62, 1.62], spin: 0.22, tilt: 0, edgeBias: 0.42, bigChance: 0.08 },
+      { id: "gem", name: "碎钻", countScale: 0.86, sizes: [0.68, 1.3], spin: 0.45, tilt: 0.6, edgeBias: 0.46, bigChance: 0.06 }
+    ];
 
     /* ───────────── 状态 ───────────── */
+    let themeIndex = 0;
+    let theme = THEMES[0];
+    let motifIndex = 0;
+    let motif = MOTIFS[0];
+    let copyIndex = 0;
+    let currentCopy = COPIES[0];
     let W = 0, H = 0, DPR = 1;
     let cx = 0, cy = 0, unit = 1;
     let particles = [];
@@ -428,6 +550,7 @@
     let lastFrame = 0;
     let nextSparkAt = 0;
     const spriteCache = new Map();
+    const motifSpriteCache = new Map();
 
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const rand = (a, b) => a + Math.random() * (b - a);
@@ -444,6 +567,17 @@
         parseInt(h.slice(2, 4), 16),
         parseInt(h.slice(4, 6), 16)
       ];
+    }
+
+    function lightColor(rgb, t) {
+      return "rgb(" +
+        Math.round(rgb[0] + (255 - rgb[0]) * t) + "," +
+        Math.round(rgb[1] + (255 - rgb[1]) * t) + "," +
+        Math.round(rgb[2] + (255 - rgb[2]) * t) + ")";
+    }
+
+    function plainTitle(html) {
+      return html.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&");
     }
 
     /* ───────────── 发光粒子贴图（按颜色缓存） ───────────── */
@@ -463,6 +597,212 @@
       g.fillStyle = grad;
       g.fillRect(0, 0, size, size);
       spriteCache.set(color, c);
+      return c;
+    }
+
+    /* ───────────── 八种元素的贴图 ───────────── */
+    function getMotifSprite(kind, color) {
+      const key = kind + "|" + color;
+      if (motifSpriteCache.has(key)) return motifSpriteCache.get(key);
+
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      const g = c.getContext("2d");
+      g.translate(48, 48);
+      const rgb = hexToRgb(color);
+
+      // 元素背后的柔光
+      g.save();
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = kind === "firefly" ? 0.88 : 0.46;
+      g.drawImage(getSprite(color), -45, -45, 90, 90);
+      g.restore();
+
+      g.shadowColor = rgba(rgb, 0.82);
+      g.shadowBlur = 8;
+
+      const grad = g.createLinearGradient(-20, -30, 20, 30);
+      grad.addColorStop(0, "rgba(255,255,255,.98)");
+      grad.addColorStop(0.38, lightColor(rgb, 0.28));
+      grad.addColorStop(0.78, color);
+      grad.addColorStop(1, rgba(rgb, 0.82));
+
+      if (kind === "spark") {
+        g.save();
+        g.rotate(0.08);
+        g.fillStyle = grad;
+        g.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI) / 4 - Math.PI / 2;
+          const rr = i % 2 === 0 ? 29 : 6.2;
+          const x = Math.cos(ang) * rr;
+          const y = Math.sin(ang) * rr;
+          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.closePath();
+        g.fill();
+        g.shadowBlur = 0;
+        g.fillStyle = "rgba(255,255,255,.94)";
+        g.beginPath();
+        g.arc(0, 0, 3.3, 0, TAU);
+        g.fill();
+        g.restore();
+      } else if (kind === "petal") {
+        g.save();
+        g.rotate(0.06);
+        g.beginPath();
+        g.moveTo(0, 27);
+        g.bezierCurveTo(21, 13, 22, -14, 4, -29);
+        g.bezierCurveTo(-8, -22, -19, -13, -21, 2);
+        g.bezierCurveTo(-22, 13, -12, 23, 0, 27);
+        g.closePath();
+        g.fillStyle = grad;
+        g.fill();
+        g.shadowBlur = 0;
+        g.globalAlpha = 0.62;
+        g.strokeStyle = "rgba(255,255,255,.82)";
+        g.lineWidth = 1.5;
+        g.stroke();
+        g.globalAlpha = 0.38;
+        g.beginPath();
+        g.moveTo(0, 21);
+        g.quadraticCurveTo(5, -1, -2, -22);
+        g.stroke();
+        g.restore();
+      } else if (kind === "heart") {
+        g.beginPath();
+        g.moveTo(0, 25);
+        g.bezierCurveTo(-32, 4, -29, -23, -12, -24);
+        g.bezierCurveTo(-5, -24, -1, -19, 0, -12);
+        g.bezierCurveTo(1, -19, 5, -24, 12, -24);
+        g.bezierCurveTo(29, -23, 32, 4, 0, 25);
+        g.closePath();
+        g.fillStyle = grad;
+        g.fill();
+        g.shadowBlur = 0;
+        g.globalAlpha = 0.78;
+        g.fillStyle = "rgba(255,255,255,.85)";
+        g.beginPath();
+        g.ellipse(-13, -11, 5, 2.8, -0.55, 0, TAU);
+        g.fill();
+      } else if (kind === "note") {
+        g.save();
+        g.rotate(-0.08);
+        g.fillStyle = grad;
+        g.fillRect(-17, -22, 3.8, 43);
+        g.fillRect(16, -30, 3.8, 42);
+        g.beginPath();
+        g.moveTo(-17, -24);
+        g.lineTo(19.8, -32);
+        g.lineTo(19.8, -20);
+        g.lineTo(-17, -12);
+        g.closePath();
+        g.fill();
+        g.beginPath();
+        g.ellipse(-12, 21, 9.6, 6.7, -0.34, 0, TAU);
+        g.fill();
+        g.beginPath();
+        g.ellipse(22, 13, 9.6, 6.7, -0.34, 0, TAU);
+        g.fill();
+        g.shadowBlur = 0;
+        g.globalAlpha = 0.68;
+        g.fillStyle = "rgba(255,255,255,.9)";
+        g.beginPath();
+        g.ellipse(-14, 19, 3, 1.7, -0.34, 0, TAU);
+        g.fill();
+        g.beginPath();
+        g.ellipse(20, 11, 3, 1.7, -0.34, 0, TAU);
+        g.fill();
+        g.restore();
+      } else if (kind === "snow") {
+        g.save();
+        g.strokeStyle = lightColor(rgb, 0.35);
+        g.lineWidth = 3.1;
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        for (let i = 0; i < 6; i++) {
+          g.save();
+          g.rotate((i * Math.PI) / 3 + Math.PI / 6);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(0, -29);
+          g.moveTo(0, -15);
+          g.lineTo(7.5, -22);
+          g.moveTo(0, -15);
+          g.lineTo(-7.5, -22);
+          g.moveTo(0, -22.5);
+          g.lineTo(5.2, -28);
+          g.moveTo(0, -22.5);
+          g.lineTo(-5.2, -28);
+          g.stroke();
+          g.restore();
+        }
+        g.shadowBlur = 0;
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.arc(0, 0, 4, 0, TAU);
+        g.fill();
+        g.restore();
+      } else if (kind === "bubble") {
+        const bubbleGrad = g.createRadialGradient(-9, -10, 2, 0, 0, 27);
+        bubbleGrad.addColorStop(0, "rgba(255,255,255,.30)");
+        bubbleGrad.addColorStop(0.55, rgba(rgb, 0.08));
+        bubbleGrad.addColorStop(0.8, rgba(rgb, 0.66));
+        bubbleGrad.addColorStop(1, rgba(rgb, 0.06));
+        g.fillStyle = bubbleGrad;
+        g.beginPath();
+        g.arc(0, 0, 27, 0, TAU);
+        g.fill();
+        g.shadowBlur = 0;
+        g.lineWidth = 1.8;
+        g.strokeStyle = "rgba(255,255,255,.76)";
+        g.beginPath();
+        g.arc(0, 0, 26, 0, TAU);
+        g.stroke();
+        g.lineWidth = 3;
+        g.lineCap = "round";
+        g.strokeStyle = "rgba(255,255,255,.92)";
+        g.beginPath();
+        g.arc(0, 0, 20, Math.PI * 1.04, Math.PI * 1.42);
+        g.stroke();
+        g.fillStyle = "rgba(255,255,255,.9)";
+        g.beginPath();
+        g.arc(-15, -14, 2.2, 0, TAU);
+        g.fill();
+      } else if (kind === "firefly") {
+        g.shadowBlur = 0;
+        g.fillStyle = "rgba(255,255,255,.97)";
+        g.beginPath();
+        g.arc(0, 0, 4.1, 0, TAU);
+        g.fill();
+      } else if (kind === "gem") {
+        g.fillStyle = grad;
+        g.beginPath();
+        g.moveTo(0, -30);
+        g.lineTo(20, -9);
+        g.lineTo(13, 19);
+        g.lineTo(0, 31);
+        g.lineTo(-13, 19);
+        g.lineTo(-20, -9);
+        g.closePath();
+        g.fill();
+        g.shadowBlur = 0;
+        g.globalAlpha = 0.72;
+        g.lineWidth = 1.4;
+        g.strokeStyle = "rgba(255,255,255,.85)";
+        g.stroke();
+        g.globalAlpha = 0.42;
+        g.fillStyle = "rgba(255,255,255,.65)";
+        g.beginPath();
+        g.moveTo(0, -30);
+        g.lineTo(-10, -9);
+        g.lineTo(0, 31);
+        g.lineTo(10, -9);
+        g.closePath();
+        g.fill();
+      }
+
+      motifSpriteCache.set(key, c);
       return c;
     }
 
@@ -495,21 +835,22 @@
 
     /* ───────────── 生成粒子 ───────────── */
     function createParticles() {
-      const count = clamp(Math.round((W * H) / 360), 900, 1700);
-      const scaleFactor = clamp(unit / 13, 0.62, 1.12);
+      const baseCount = clamp(Math.round((W * H) / 450), 700, 1450);
+      const count = Math.round(baseCount * motif.countScale);
       particles = [];
 
       for (let i = 0; i < count; i++) {
         const t = Math.random() * TAU;
-        const onEdge = Math.random() < 0.42;
-        // 边缘粒子在轮廓上轻微抖动；内部粒子按 sqrt 分布，铺得更均匀
+        const onEdge = Math.random() < motif.edgeBias;
+        // 边缘粒子贴着心形轮廓；内部粒子按 sqrt 分布，铺得更均匀
         const r = onEdge ? rand(0.965, 1.025) : Math.sqrt(Math.random()) * 0.97;
         const [px, py] = heartXY(t);
-
         const depth = Math.random();
         const colorIdx = Math.random() < 0.08 ? 4 : Math.floor(Math.random() * 4);
-        const isBig = Math.random() < 0.07;
-        const core = (isBig ? rand(1.4, 2.35) : rand(0.45, 1.45)) * scaleFactor;
+        const color = theme.colors[colorIdx];
+        const isBig = Math.random() < motif.bigChance;
+        const sizeU = rand(motif.sizes[0], motif.sizes[1]) * (isBig ? 1.35 : 1);
+        const direction = Math.random() < 0.5 ? -1 : 1;
 
         particles.push({
           hx: px * r,
@@ -518,24 +859,27 @@
           sy: cy + rand(-H * 0.62, H * 0.62),
           delay: rand(0, 0.55),
           dur: rand(1.25, 2.25),
-          glow: core * 3.0,
-          color: theme.colors[colorIdx],
-          alpha: (onEdge ? rand(0.3, 0.68) : rand(0.16, 0.48)) * (0.7 + depth * 0.3),
+          sizeU,
+          sprite: getMotifSprite(motif.id, color),
+          color,
+          alpha: (onEdge ? rand(0.38, 0.72) : rand(0.17, 0.44)) * (0.72 + depth * 0.28),
           phase: Math.random() * TAU,
           tw: rand(0.5, 2.4),
           ws: rand(0.35, 1.25),
-          wa: rand(0.25, 1.25) * clamp(unit / 14, 0.5, 1.1)
+          waU: rand(0.018, 0.075),
+          rot: motif.tilt ? rand(-motif.tilt, motif.tilt) : Math.random() * TAU,
+          spin: direction * rand(0.35, 1) * motif.spin * (CALM ? 0.35 : 1)
         });
       }
 
       glints = [];
-      for (let i = 0; i < 26; i++) {
+      for (let i = 0; i < 24; i++) {
         const t = Math.random() * TAU;
         const [px, py] = heartXY(t);
         glints.push({
           hx: px * rand(0.98, 1.02),
           hy: py * rand(0.98, 1.02),
-          size: rand(2.2, 5.2) * clamp(unit / 16, 0.62, 1.1),
+          sizeU: rand(2.2, 5.2) / 16,
           phase: Math.random() * TAU,
           speed: rand(0.7, 1.7),
           angle: Math.random() * TAU,
@@ -562,7 +906,7 @@
       }
     }
 
-    /* ───────────── 尺寸与主题 ───────────── */
+    /* ───────────── 尺寸、主题、文案、元素 ───────────── */
     function resize() {
       const rect = stage.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
@@ -579,7 +923,6 @@
       cx = W / 2;
       cy = H * 0.5 - 2.5 * unit;
       sparks = [];
-      if (particles.length && reduceMotion) drawStill();
     }
 
     function applyTheme(index) {
@@ -597,6 +940,39 @@
       document.querySelector('meta[name="theme-color"]').setAttribute("content", theme.bg);
 
       for (const m of motes) m.color = theme.colors[Math.floor(Math.random() * 4)];
+      canvas.dataset.theme = theme.name;
+    }
+
+    function applyCopy(index, animate) {
+      copyIndex = ((index % COPIES.length) + COPIES.length) % COPIES.length;
+      currentCopy = COPIES[copyIndex];
+
+      eyebrow.textContent = currentCopy.eyebrow;
+      headline.innerHTML = currentCopy.title;
+      subtitle.textContent = currentCopy.subtitle;
+      document.title = plainTitle(currentCopy.title) + " · 爱心生成器";
+
+      if (animate && typeof headline.animate === "function") {
+        headline.animate([
+          { opacity: 0.2, transform: "translateY(10px)" },
+          { opacity: 1, transform: "translateY(0)" }
+        ], { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" });
+        eyebrow.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 380 });
+        subtitle.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 420 });
+      }
+    }
+
+    function setMotif(index) {
+      motifIndex = ((index % MOTIFS.length) + MOTIFS.length) % MOTIFS.length;
+      motif = MOTIFS[motifIndex];
+      canvas.dataset.motif = motif.id;
+      canvas.setAttribute("aria-label", "由" + motif.name + "组成的动态爱心，正在跳动。轻触它，心跳会加快。");
+      hintText.textContent = "轻触爱心，听它心跳 · 本次由「" + motif.name + "」组成";
+    }
+
+    function nextIndex(current, length) {
+      if (length < 2) return 0;
+      return (current + 1 + Math.floor(Math.random() * (length - 1))) % length;
     }
 
     function announce(message) {
@@ -609,10 +985,19 @@
       lastFrame = 0;
       tapEnergy = 0;
       nextSparkAt = 0;
+      audioBeatCycle = -1;
       sparks = [];
       createParticles();
       createMotes();
-      if (reduceMotion) drawStill();
+      playChime();
+    }
+
+    function regenerate() {
+      applyTheme(nextIndex(themeIndex, THEMES.length));
+      setMotif(nextIndex(motifIndex, MOTIFS.length));
+      applyCopy(nextIndex(copyIndex, COPIES.length), true);
+      replay();
+      announce("新的一颗心：" + plainTitle(currentCopy.title) + "，由" + motif.name + "组成。");
     }
 
     /* ───────────── 心跳与火花 ───────────── */
@@ -712,7 +1097,7 @@
     }
 
     function drawHeartFill(beat) {
-      const s = 1 + beat * 0.06 + tapEnergy * 0.045;
+      const s = 1 + beat * 0.075 + tapEnergy * 0.04;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.beginPath();
@@ -738,7 +1123,7 @@
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const s = 1 + beat * 0.06 + tapEnergy * 0.045;
+      const s = 1 + beat * 0.075 + tapEnergy * 0.04;
 
       for (const gl of glints) {
         const wave = Math.sin(time * gl.speed + gl.phase);
@@ -747,7 +1132,7 @@
 
         const x = cx + gl.hx * unit * s;
         const y = cy - gl.hy * unit * s;
-        const r = gl.size * (0.7 + a * 0.65 + beat * 0.25);
+        const r = gl.sizeU * unit * (0.7 + a * 0.65 + beat * 0.25);
 
         ctx.save();
         ctx.translate(x, y);
@@ -778,7 +1163,7 @@
     }
 
     function drawParticles(time, beat, elapsed) {
-      const baseScale = 1 + beat * 0.06 + tapEnergy * 0.045;
+      const baseScale = 1 + beat * 0.075 + tapEnergy * 0.04;
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -787,17 +1172,22 @@
         const e = easeOutCubic(progress);
         const breathe = Math.sin(elapsed * 0.8 + p.phase) * 0.004;
         const s = baseScale + breathe;
-        const tx = cx + p.hx * unit * s + Math.sin(time * p.ws + p.phase) * p.wa;
-        const ty = cy - p.hy * unit * s + Math.cos(time * p.ws * 0.91 + p.phase) * p.wa;
+        const wobble = p.waU * unit;
+        const tx = cx + p.hx * unit * s + Math.sin(time * p.ws + p.phase) * wobble;
+        const ty = cy - p.hy * unit * s + Math.cos(time * p.ws * 0.91 + p.phase) * wobble;
         const x = p.sx + (tx - p.sx) * e;
         const y = p.sy + (ty - p.sy) * e;
 
         const tw = 0.68 + 0.32 * Math.sin(time * p.tw + p.phase);
         const alpha = p.alpha * tw * clamp(progress * 2.2, 0, 1) + beat * 0.05;
-        const glow = p.glow * (0.9 + tw * 0.16 + beat * 0.22);
+        const drawSize = p.sizeU * unit * (0.9 + tw * 0.14 + beat * 0.22);
 
         ctx.globalAlpha = clamp(alpha, 0, 1);
-        ctx.drawImage(getSprite(p.color), x - glow, y - glow, glow * 2, glow * 2);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.rot + time * p.spin);
+        ctx.drawImage(p.sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -842,6 +1232,126 @@
       sparks = alive;
     }
 
+    /* ───────────── 音效：Web Audio 实时合成，无外部音频文件 ───────────── */
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    const audioSupported = typeof AudioCtor === "function";
+    let audioCtx = null;
+    let masterGain = null;
+    let soundOn = true;
+    let audioBeatCycle = -1;
+
+    function updateSoundUI() {
+      soundBtn.disabled = !audioSupported;
+      soundLabel.textContent = audioSupported ? "音效：" + (soundOn ? "开" : "关") : "音效不可用";
+      soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+      soundBtn.setAttribute("aria-label", soundOn ? "关闭音效" : "开启音效");
+      soundBtn.dataset.audioState = audioCtx ? audioCtx.state : "idle";
+    }
+
+    function ensureAudio() {
+      if (!audioSupported || !soundOn) return audioCtx;
+      if (!audioCtx) {
+        audioCtx = new AudioCtor();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.55;
+        masterGain.connect(audioCtx.destination);
+        audioCtx.onstatechange = updateSoundUI;
+      }
+      if (audioCtx.state === "suspended") {
+        const p = audioCtx.resume();
+        if (p && p.then) p.then(updateSoundUI).catch(() => {});
+      }
+      updateSoundUI();
+      return audioCtx;
+    }
+
+    function unlockAudio() {
+      if (soundOn) ensureAudio();
+    }
+
+    function audioReady() {
+      return !!(audioSupported && soundOn && audioCtx && masterGain);
+    }
+
+    function tone(freq, when, dur, vol, type, bendTo) {
+      if (!audioReady()) return;
+      const t = Math.max(when, audioCtx.currentTime + 0.001);
+      const osc = audioCtx.createOscillator();
+      const gn = audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, t);
+      if (bendTo) osc.frequency.exponentialRampToValueAtTime(bendTo, t + dur * 0.8);
+      gn.gain.setValueAtTime(0.0001, t);
+      gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.025, dur * 0.25));
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gn);
+      gn.connect(masterGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+
+    function thump(when, vol) {
+      if (!audioReady()) return;
+      tone(88, when, 0.3, vol, "sine", 44);
+      tone(170, when, 0.14, vol * 0.16, "triangle", 96);
+    }
+
+    function syncHeartbeatSound(elapsed) {
+      if (!audioReady()) return;
+      const cycle = Math.floor(elapsed / 1.5);
+      const p = elapsed - cycle * 1.5;
+      if (cycle === audioBeatCycle || p < 0.04 || p > 0.55) return;
+      audioBeatCycle = cycle;
+      const now = audioCtx.currentTime;
+      thump(now + Math.max(0, 0.16 - p), 0.12);
+      thump(now + Math.max(0.02, 0.34 - p), 0.075);
+    }
+
+    function playChime(strength = 1) {
+      if (!audioReady()) return;
+      const steps = [0, 4, 7, 12, 16];
+      const t0 = audioCtx.currentTime + 0.02;
+      for (let i = 0; i < steps.length; i++) {
+        const freq = theme.chimeRoot * Math.pow(2, steps[i] / 12);
+        const at = t0 + i * 0.075;
+        tone(freq, at, 1.05 - i * 0.07, 0.052 * strength, "sine");
+        tone(freq * 2.005, at, 0.62, 0.017 * strength, "sine");
+      }
+    }
+
+    function playTapSound(inside) {
+      if (!audioReady()) return;
+      const now = audioCtx.currentTime + 0.005;
+      if (inside) {
+        const base = 700 + Math.random() * 120;
+        tone(base, now, 0.34, 0.06, "sine");
+        tone(base * 1.5, now + 0.055, 0.42, 0.04, "sine");
+        tone(base * 2, now + 0.11, 0.5, 0.025, "sine");
+      } else {
+        tone(320, now, 0.12, 0.025, "sine", 220);
+      }
+    }
+
+    /* ───────────── 主循环 ───────────── */
+    function frame(now) {
+      if (!W || !H) return;
+
+      const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016);
+      lastFrame = now;
+      const elapsed = (now - startTime) / 1000;
+
+      tapEnergy = Math.max(0, tapEnergy - dt * 1.5);
+      syncHeartbeatSound(elapsed);
+
+      if (elapsed > 0.7 && now >= nextSparkAt) {
+        spawnEdgeSpark();
+        nextSparkAt = now + rand(110, 310);
+      }
+
+      drawScene(now, elapsed, dt);
+      requestAnimationFrame(frame);
+    }
+
     function drawScene(now, elapsed, dt) {
       ctx.clearRect(0, 0, W, H);
 
@@ -856,32 +1366,6 @@
       updateAndDrawSparks(dt, time, beat);
     }
 
-    /* ───────────── 主循环 ───────────── */
-    function frame(now) {
-      if (!W || !H) return;
-
-      const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016);
-      lastFrame = now;
-      const elapsed = (now - startTime) / 1000;
-
-      tapEnergy = Math.max(0, tapEnergy - dt * 1.5);
-
-      if (elapsed > 0.7 && now >= nextSparkAt) {
-        spawnEdgeSpark();
-        nextSparkAt = now + rand(110, 310);
-      }
-
-      drawScene(now, elapsed, dt);
-      requestAnimationFrame(frame);
-    }
-
-    function drawStill() {
-      if (!W || !H) return;
-      const rect = canvas.getBoundingClientRect();
-      ctx.clearRect(0, 0, W, H);
-      drawScene(performance.now(), 3.2, 0);
-    }
-
     /* ───────────── 交互 ───────────── */
     canvas.addEventListener("pointerdown", ev => {
       const rect = canvas.getBoundingClientRect();
@@ -890,11 +1374,11 @@
       const inside = isInsideHeart(x, y);
 
       burstAt(x, y, inside ? 30 : 10);
+      playTapSound(inside);
       if (inside) {
         tapEnergy = Math.min(1.4, tapEnergy + 0.8);
         announce("怦然心动");
       }
-      if (reduceMotion) drawStill();
     });
 
     canvas.addEventListener("pointermove", ev => {
@@ -905,14 +1389,35 @@
     });
 
     document.getElementById("replayBtn").addEventListener("click", () => {
-      replay();
-      announce("爱心已重新生成");
+      regenerate();
     });
 
     document.getElementById("themeBtn").addEventListener("click", () => {
-      applyTheme(themeIndex + 1);
+      applyTheme(nextIndex(themeIndex, THEMES.length));
       replay();
-      announce("已换成" + theme.name + "配色");
+      announce("已换成" + theme.name + "配色，当前元素为" + motif.name + "。");
+    });
+
+    soundBtn.addEventListener("click", () => {
+      if (!audioSupported) return;
+      soundOn = !soundOn;
+      if (soundOn) {
+        ensureAudio();
+        if (masterGain && audioCtx) {
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setValueAtTime(0.55, audioCtx.currentTime);
+        }
+        audioBeatCycle = -1;
+        playChime(0.55);
+        announce("音效已开启");
+      } else {
+        if (masterGain && audioCtx) {
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+        }
+        announce("音效已关闭");
+      }
+      updateSoundUI();
     });
 
     document.getElementById("saveBtn").addEventListener("click", () => {
@@ -939,12 +1444,17 @@
       c.drawImage(canvas, 0, 0);
       c.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-      const fs = clamp(W * 0.021, 14, 22);
+      const caption = plainTitle(currentCopy.title);
+      let fs = clamp(W * 0.021, 14, 22);
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.font = '600 ' + fs + 'px "Noto Serif SC","Songti SC","STSong","SimSun",serif';
       c.fillStyle = "rgba(255, 240, 247, 0.84)";
-      c.fillText("为你，生成一颗心", W / 2, H - Math.max(26, fs * 1.8));
+      while (fs > 12 && c.measureText(caption).width > W * 0.88) {
+        fs -= 1;
+        c.font = '600 ' + fs + 'px "Noto Serif SC","Songti SC","STSong","SimSun",serif';
+      }
+      c.fillText(caption, W / 2, H - Math.max(26, fs * 1.8));
 
       off.toBlob(blob => {
         if (!blob) {
@@ -964,24 +1474,30 @@
     });
 
     /* ───────────── 启动 ───────────── */
+    window.addEventListener("pointerdown", unlockAudio, { capture: true, passive: true });
+    window.addEventListener("keydown", unlockAudio, { capture: true });
+
     let resizeTimer = 0;
     window.addEventListener("resize", () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(resize, 80);
     });
 
-    applyTheme(0);
+    themeIndex = Math.floor(Math.random() * THEMES.length);
+    motifIndex = Math.floor(Math.random() * MOTIFS.length);
+    copyIndex = Math.floor(Math.random() * COPIES.length);
+
+    applyTheme(themeIndex);
+    setMotif(motifIndex);
+    applyCopy(copyIndex, false);
     resize();
     createParticles();
     createMotes();
+    updateSoundUI();
     startTime = performance.now();
-
-    if (reduceMotion) {
-      drawStill();
-    } else {
-      requestAnimationFrame(frame);
-    }
+    requestAnimationFrame(frame);
   })();
   </script>
+
 </body>
 </html>
