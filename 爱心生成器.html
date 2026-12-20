@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0e0610">
+  <title>为你，生成一颗心</title>
+  <style>
+    :root {
+      --bg: #0e0610;
+      --accent: #ff6b9f;
+      --accent-2: #ffc2d8;
+      --accent-rgb: 255, 107, 159;
+      --orb-a: #7e1c49;
+      --orb-b: #3f1c5c;
+      --orb-c: #4d1c2e;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: #fff1f6;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button { font: inherit; }
+
+    /* ── 背景光晕 ───────────────────────────── */
+    .bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 70% 55% at 50% 44%, rgba(var(--accent-rgb), 0.09), transparent 60%),
+        linear-gradient(180deg, #09050f 0%, var(--bg) 46%, #050308 100%);
+    }
+
+    .bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 42%, rgba(2, 1, 6, 0.62) 100%);
+    }
+
+    .orb {
+      position: absolute;
+      display: block;
+      border-radius: 50%;
+      opacity: 0.6;
+      filter: blur(70px);
+      will-change: transform;
+    }
+
+    .orb-a {
+      width: 54vmax;
+      height: 54vmax;
+      top: -24vmax;
+      left: -10vmax;
+      background: radial-gradient(circle, var(--orb-a) 0%, transparent 67%);
+      animation: drift-a 19s ease-in-out infinite alternate;
+    }
+
+    .orb-b {
+      width: 48vmax;
+      height: 48vmax;
+      right: -12vmax;
+      bottom: -24vmax;
+      background: radial-gradient(circle, var(--orb-b) 0%, transparent 68%);
+      animation: drift-b 23s ease-in-out infinite alternate;
+    }
+
+    .orb-c {
+      width: 30vmax;
+      height: 30vmax;
+      top: 5vmax;
+      right: 6vmax;
+      opacity: 0.35;
+      background: radial-gradient(circle, var(--orb-c) 0%, transparent 70%);
+      animation: drift-a 27s ease-in-out infinite alternate-reverse;
+    }
+
+    @keyframes drift-a {
+      from { transform: translate3d(-2%, -2%, 0) scale(1); }
+      to   { transform: translate3d(5%, 5%, 0) scale(1.08); }
+    }
+
+    @keyframes drift-b {
+      from { transform: translate3d(2%, 2%, 0) scale(1.05); }
+      to   { transform: translate3d(-5%, -4%, 0) scale(0.96); }
+    }
+
+    /* ── 页面骨架 ───────────────────────────── */
+    .app {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      min-height: 100svh;
+      padding: clamp(18px, 3.2vh, 34px) 18px clamp(12px, 2vh, 22px);
+    }
+
+    .masthead {
+      flex: none;
+      text-align: center;
+      user-select: none;
+    }
+
+    .eyebrow {
+      margin: 0 0 0.8em;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: clamp(9px, 0.74vw, 11px);
+      font-weight: 500;
+      letter-spacing: 0.4em;
+      text-indent: 0.4em;
+      color: rgba(255, 235, 244, 0.42);
+    }
+
+    h1 {
+      margin: 0;
+      font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      font-size: clamp(27px, 3.7vw, 52px);
+      font-weight: 600;
+      line-height: 1.16;
+      letter-spacing: 0.06em;
+      text-shadow: 0 0 46px rgba(var(--accent-rgb), 0.22);
+    }
+
+    h1 em {
+      font-style: normal;
+      background: linear-gradient(100deg, var(--accent-2), var(--accent) 52%, #fff2f8);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      margin: 0.8em 0 0;
+      font-size: clamp(12px, 1.05vw, 14px);
+      letter-spacing: 0.16em;
+      text-indent: 0.16em;
+      color: rgba(255, 234, 243, 0.52);
+    }
+
+    /* ── 画布舞台 ───────────────────────────── */
+    .stage {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      max-width: 1120px;
+      min-height: 250px;
+      margin-top: clamp(2px, 0.7vh, 10px);
+    }
+
+    #heart {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ── 控制按钮 ───────────────────────────── */
+    .toolbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: clamp(7px, 0.8vw, 12px);
+      margin-top: clamp(2px, 1.2vh, 14px);
+    }
+
+    .toolbar button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55em;
+      padding: 0.72em 1.35em;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      color: rgba(255, 238, 246, 0.9);
+      font-size: clamp(12px, 0.96vw, 14px);
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      cursor: pointer;
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      transition:
+        transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+        background-color 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+    }
+
+    .toolbar button:hover {
+      transform: translateY(-2px);
+      border-color: rgba(var(--accent-rgb), 0.72);
+      background: rgba(var(--accent-rgb), 0.14);
+      box-shadow: 0 8px 26px rgba(var(--accent-rgb), 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .toolbar button:active { transform: translateY(0) scale(0.965); }
+
+    .toolbar button:focus-visible {
+      outline: 2px solid var(--accent-2);
+      outline-offset: 3px;
+    }
+
+    .toolbar button.primary {
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      color: #230812;
+      font-weight: 600;
+      box-shadow: 0 8px 30px rgba(var(--accent-rgb), 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .toolbar button.primary:hover {
+      background: linear-gradient(135deg, #fff7fb, var(--accent));
+      box-shadow: 0 12px 36px rgba(var(--accent-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
+    .ico {
+      display: inline-block;
+      font-size: 1.08em;
+      line-height: 1;
+      font-style: normal;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: conic-gradient(from 210deg, var(--accent), var(--accent-2), #fff3c4, var(--accent));
+      box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.6);
+      transition: transform 0.5s ease;
+    }
+
+    .toolbar button:hover .swatch { transform: rotate(180deg) scale(1.15); }
+
+    .hint {
+      display: flex;
+      align-items: center;
+      gap: 0.65em;
+      margin: 0.95em 0 0;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: rgba(255, 233, 243, 0.34);
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .pulse-dot {
+      flex: none;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 10px var(--accent-2);
+      animation: dot-beat 1.5s ease-in-out infinite;
+    }
+
+    @keyframes dot-beat {
+      0%, 100% { opacity: 0.45; transform: scale(1); }
+      12% { opacity: 1; transform: scale(1.8); }
+      24% { opacity: 0.7; transform: scale(1.1); }
+      36% { opacity: 1; transform: scale(1.55); }
+      50% { opacity: 0.45; transform: scale(1); }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 560px) {
+      .eyebrow { letter-spacing: 0.24em; text-indent: 0.24em; }
+      .subtitle { letter-spacing: 0.08em; }
+      .toolbar button { padding: 0.7em 1.05em; letter-spacing: 0.04em; }
+      .hint { letter-spacing: 0.1em; font-size: 10px; }
+    }
+
+    @media (max-height: 600px) {
+      .app { padding-top: 12px; }
+      .subtitle { display: none; }
+      .eyebrow { margin-bottom: 0.5em; }
+      .stage { min-height: 220px; }
+      .hint { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orb, .pulse-dot { animation: none; }
+      .toolbar button, .swatch { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <i class="orb orb-a"></i>
+    <i class="orb orb-b"></i>
+    <i class="orb orb-c"></i>
+  </div>
+
+  <main class="app">
+    <header class="masthead">
+      <p class="eyebrow">A LITTLE HEART · JUST FOR YOU</p>
+      <h1>为你，<em>生成一颗心</em></h1>
+      <p class="subtitle">把没说出口的心意，交给每一次怦然。</p>
+    </header>
+
+    <section class="stage" id="stage" aria-label="粒子爱心">
+      <canvas id="heart" role="img" aria-label="由发光粒子组成的爱心，正在轻轻跳动。轻触它，心跳会加快。">
+        你的浏览器不支持 Canvas，请换一个现代浏览器打开这个文件。
+      </canvas>
+    </section>
+
+    <div class="toolbar" role="group" aria-label="爱心控制">
+      <button class="primary" id="replayBtn" type="button">
+        <span class="ico" aria-hidden="true">↻</span>再生成一次
+      </button>
+      <button id="themeBtn" type="button">
+        <span class="swatch" aria-hidden="true"></span>换个颜色
+      </button>
+      <button id="saveBtn" type="button">
+        <span class="ico" aria-hidden="true">↓</span>保存图片
+      </button>
+    </div>
+
+    <p class="hint"><span class="pulse-dot" aria-hidden="true"></span>轻触爱心，看它为你心跳加速</p>
+  </main>
+
+  <p class="sr-only" id="live" aria-live="polite"></p>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const canvas = document.getElementById("heart");
+    const stage = document.getElementById("stage");
+    const ctx = canvas.getContext("2d", { alpha: true });
+    const live = document.getElementById("live");
+    const TAU = Math.PI * 2;
+
+    /* ───────────── 配色 ───────────── */
+    const THEMES = [
+      {
+        name: "绯粉",
+        accent: "#ff6b9f",
+        accent2: "#ffc2d8",
+        rgb: [255, 107, 159],
+        bg: "#0e0610",
+        orbA: "#7e1c49",
+        orbB: "#3f1c5c",
+        orbC: "#4d1c2e",
+        colors: ["#ff4d86", "#ff75aa", "#ffa8cd", "#ffe0ed", "#ffd27a"]
+      },
+      {
+        name: "星蓝",
+        accent: "#8ea2ff",
+        accent2: "#d5dcff",
+        rgb: [142, 162, 255],
+        bg: "#070a18",
+        orbA: "#1b2f7c",
+        orbB: "#4d1f72",
+        orbC: "#1b2660",
+        colors: ["#6f8cff", "#8ea2ff", "#b8c7ff", "#e6ebff", "#ffd6f2"]
+      },
+      {
+        name: "落日",
+        accent: "#ff965e",
+        accent2: "#ffe2a6",
+        rgb: [255, 150, 94],
+        bg: "#130a09",
+        orbA: "#77351e",
+        orbB: "#4b1f4c",
+        orbC: "#5b2a1b",
+        colors: ["#ff7a59", "#ff9d6e", "#ffc59c", "#ffe9c9", "#ff6b8a"]
+      },
+      {
+        name: "极光",
+        accent: "#6fe3c4",
+        accent2: "#d7fff4",
+        rgb: [111, 227, 196],
+        bg: "#041112",
+        orbA: "#0f5a58",
+        orbB: "#213d7b",
+        orbC: "#0d4441",
+        colors: ["#34d3b3", "#67e8d0", "#a7f3e0", "#e6fff7", "#ffe7a3"]
+      }
+    ];
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let themeIndex = 0;
+    let theme = THEMES[0];
+
+    /* ───────────── 状态 ───────────── */
+    let W = 0, H = 0, DPR = 1;
+    let cx = 0, cy = 0, unit = 1;
+    let particles = [];
+    let glints = [];
+    let motes = [];
+    let sparks = [];
+    let startTime = performance.now();
+    let tapEnergy = 0;
+    let lastFrame = 0;
+    let nextSparkAt = 0;
+    const spriteCache = new Map();
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+
+    function rgba(rgb, a) {
+      return "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + a + ")";
+    }
+
+    function hexToRgb(hex) {
+      const h = hex.replace("#", "");
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16)
+      ];
+    }
+
+    /* ───────────── 发光粒子贴图（按颜色缓存） ───────────── */
+    function getSprite(color) {
+      if (spriteCache.has(color)) return spriteCache.get(color);
+      const size = 64;
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const g = c.getContext("2d");
+      const [r, gr, b] = hexToRgb(color);
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(0.12, "rgba(" + r + "," + gr + "," + b + ",0.96)");
+      grad.addColorStop(0.34, "rgba(" + r + "," + gr + "," + b + ",0.42)");
+      grad.addColorStop(0.66, "rgba(" + r + "," + gr + "," + b + ",0.09)");
+      grad.addColorStop(1, "rgba(" + r + "," + gr + "," + b + ",0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      spriteCache.set(color, c);
+      return c;
+    }
+
+    /* ───────────── 经典心形曲线 ───────────── */
+    function heartXY(t) {
+      const s = Math.sin(t);
+      return [
+        16 * s * s * s,
+        13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)
+      ];
+    }
+
+    // 与粒子使用同一条心形曲线，用于判断点到轮廓内还是外
+    const HEART_POLY = [];
+    for (let i = 0; i < 180; i++) HEART_POLY.push(heartXY((i / 180) * TAU));
+
+    function isInsideHeart(x, y) {
+      const hx = (x - cx) / unit;
+      const hy = (cy - y) / unit;
+      let inside = false;
+      for (let i = 0, j = HEART_POLY.length - 1; i < HEART_POLY.length; j = i++) {
+        const xi = HEART_POLY[i][0], yi = HEART_POLY[i][1];
+        const xj = HEART_POLY[j][0], yj = HEART_POLY[j][1];
+        if ((yi > hy) !== (yj > hy) && hx < ((xj - xi) * (hy - yi)) / (yj - yi) + xi) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    /* ───────────── 生成粒子 ───────────── */
+    function createParticles() {
+      const count = clamp(Math.round((W * H) / 360), 900, 1700);
+      const scaleFactor = clamp(unit / 13, 0.62, 1.12);
+      particles = [];
+
+      for (let i = 0; i < count; i++) {
+        const t = Math.random() * TAU;
+        const onEdge = Math.random() < 0.42;
+        // 边缘粒子在轮廓上轻微抖动；内部粒子按 sqrt 分布，铺得更均匀
+        const r = onEdge ? rand(0.965, 1.025) : Math.sqrt(Math.random()) * 0.97;
+        const [px, py] = heartXY(t);
+
+        const depth = Math.random();
+        const colorIdx = Math.random() < 0.08 ? 4 : Math.floor(Math.random() * 4);
+        const isBig = Math.random() < 0.07;
+        const core = (isBig ? rand(1.4, 2.35) : rand(0.45, 1.45)) * scaleFactor;
+
+        particles.push({
+          hx: px * r,
+          hy: py * r,
+          sx: cx + rand(-W * 0.62, W * 0.62),
+          sy: cy + rand(-H * 0.62, H * 0.62),
+          delay: rand(0, 0.55),
+          dur: rand(1.25, 2.25),
+          glow: core * 3.0,
+          color: theme.colors[colorIdx],
+          alpha: (onEdge ? rand(0.3, 0.68) : rand(0.16, 0.48)) * (0.7 + depth * 0.3),
+          phase: Math.random() * TAU,
+          tw: rand(0.5, 2.4),
+          ws: rand(0.35, 1.25),
+          wa: rand(0.25, 1.25) * clamp(unit / 14, 0.5, 1.1)
+        });
+      }
+
+      glints = [];
+      for (let i = 0; i < 26; i++) {
+        const t = Math.random() * TAU;
+        const [px, py] = heartXY(t);
+        glints.push({
+          hx: px * rand(0.98, 1.02),
+          hy: py * rand(0.98, 1.02),
+          size: rand(2.2, 5.2) * clamp(unit / 16, 0.62, 1.1),
+          phase: Math.random() * TAU,
+          speed: rand(0.7, 1.7),
+          angle: Math.random() * TAU,
+          spin: rand(-0.35, 0.35)
+        });
+      }
+    }
+
+    function createMotes() {
+      const count = clamp(Math.round((W * H) / 13000), 28, 86);
+      motes = [];
+      for (let i = 0; i < count; i++) {
+        motes.push({
+          x: Math.random(),
+          y: Math.random(),
+          r: rand(0.5, 1.8),
+          alpha: rand(0.1, 0.4),
+          speed: rand(0.006, 0.022),
+          sway: rand(0.35, 1.2),
+          phase: Math.random() * TAU,
+          tw: rand(0.6, 1.9),
+          color: theme.colors[Math.floor(Math.random() * 4)]
+        });
+      }
+    }
+
+    /* ───────────── 尺寸与主题 ───────────── */
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width;
+      H = rect.height;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+
+      unit = Math.min(W / 32, H / 29) * (W < 560 ? 0.82 : 0.74);
+      cx = W / 2;
+      cy = H * 0.5 - 2.5 * unit;
+      sparks = [];
+      if (particles.length && reduceMotion) drawStill();
+    }
+
+    function applyTheme(index) {
+      themeIndex = ((index % THEMES.length) + THEMES.length) % THEMES.length;
+      theme = THEMES[themeIndex];
+
+      const root = document.documentElement.style;
+      root.setProperty("--bg", theme.bg);
+      root.setProperty("--accent", theme.accent);
+      root.setProperty("--accent-2", theme.accent2);
+      root.setProperty("--accent-rgb", theme.rgb.join(", "));
+      root.setProperty("--orb-a", theme.orbA);
+      root.setProperty("--orb-b", theme.orbB);
+      root.setProperty("--orb-c", theme.orbC);
+      document.querySelector('meta[name="theme-color"]').setAttribute("content", theme.bg);
+
+      for (const m of motes) m.color = theme.colors[Math.floor(Math.random() * 4)];
+    }
+
+    function announce(message) {
+      live.textContent = "";
+      window.setTimeout(() => { live.textContent = message; }, 30);
+    }
+
+    function replay() {
+      startTime = performance.now();
+      lastFrame = 0;
+      tapEnergy = 0;
+      nextSparkAt = 0;
+      sparks = [];
+      createParticles();
+      createMotes();
+      if (reduceMotion) drawStill();
+    }
+
+    /* ───────────── 心跳与火花 ───────────── */
+    function heartbeat(t) {
+      const p = ((t % 1.5) + 1.5) % 1.5;
+      const a = Math.exp(-Math.pow((p - 0.16) / 0.036, 2));
+      const b = Math.exp(-Math.pow((p - 0.34) / 0.058, 2));
+      return 0.55 * a + 0.36 * b;
+    }
+
+    function spawnSpark(x, y, energy = 1) {
+      const angle = Math.random() * TAU;
+      const speed = rand(8, 34) * energy;
+      sparks.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - rand(4, 14),
+        life: 0,
+        max: rand(0.9, 1.9),
+        size: rand(1.0, 2.5) * clamp(unit / 14, 0.6, 1.1),
+        color: theme.colors[Math.random() < 0.45 ? 3 : Math.floor(Math.random() * 4)],
+        spin: Math.random() * TAU,
+        tw: rand(2, 5)
+      });
+    }
+
+    function spawnEdgeSpark() {
+      const t = Math.random() * TAU;
+      const [px, py] = heartXY(t);
+      const x = cx + px * unit * 1.01;
+      const y = cy - py * unit * 1.01;
+      const len = Math.hypot(x - cx, y - cy) || 1;
+      const nx = (x - cx) / len;
+      const ny = (y - cy) / len;
+      sparks.push({
+        x, y,
+        vx: nx * rand(5, 22) + rand(-4, 4),
+        vy: ny * rand(5, 20) - rand(6, 18),
+        life: 0,
+        max: rand(0.8, 1.8),
+        size: rand(0.9, 2.2) * clamp(unit / 14, 0.6, 1.1),
+        color: theme.colors[Math.random() < 0.5 ? 4 : 3],
+        spin: Math.random() * TAU,
+        tw: rand(2, 5)
+      });
+    }
+
+    function burstAt(x, y, count) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * TAU;
+        const speed = rand(24, 150);
+        sparks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - rand(8, 30),
+          life: 0,
+          max: rand(0.55, 1.35),
+          size: rand(1.0, 2.8) * clamp(unit / 14, 0.6, 1.1),
+          color: theme.colors[Math.random() < 0.4 ? 3 : Math.floor(Math.random() * 4)],
+          spin: Math.random() * TAU,
+          tw: rand(2, 5)
+        });
+      }
+      if (sparks.length > 280) sparks.splice(0, sparks.length - 280);
+    }
+
+    /* ───────────── 绘制 ───────────── */
+    function drawAura(beat) {
+      const r = Math.max(W, H) * 0.62;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, rgba(theme.rgb, 0.16 + beat * 0.09 + tapEnergy * 0.05));
+      g.addColorStop(0.42, rgba(theme.rgb, 0.06 + beat * 0.025));
+      g.addColorStop(1, rgba(theme.rgb, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    function drawMotes(time, dt) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const m of motes) {
+        if (dt > 0) {
+          m.y -= m.speed * dt;
+          if (m.y < -0.03) {
+            m.y = 1.03;
+            m.x = Math.random();
+          }
+        }
+        const x = m.x * W + Math.sin(time * m.sway + m.phase) * 18;
+        const y = m.y * H;
+        const tw = 0.55 + 0.45 * Math.sin(time * m.tw + m.phase);
+        ctx.globalAlpha = m.alpha * (0.45 + tw * 0.55);
+        const rad = m.r * 3.0;
+        ctx.drawImage(getSprite(m.color), x - rad, y - rad, rad * 2, rad * 2);
+      }
+      ctx.restore();
+    }
+
+    function drawHeartFill(beat) {
+      const s = 1 + beat * 0.06 + tapEnergy * 0.045;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.beginPath();
+      for (let i = 0; i <= 200; i++) {
+        const [px, py] = heartXY((i / 200) * TAU);
+        const X = cx + px * unit * s;
+        const Y = cy - py * unit * s;
+        if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+      }
+      ctx.closePath();
+      const g = ctx.createRadialGradient(cx, cy + unit, 0, cx, cy, unit * 18);
+      g.addColorStop(0, rgba(theme.rgb, 0.105 + beat * 0.05));
+      g.addColorStop(0.6, rgba(theme.rgb, 0.07 + beat * 0.025));
+      g.addColorStop(1, rgba(theme.rgb, 0.01));
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawGlints(time, beat, elapsed) {
+      const appear = clamp((elapsed - 1.3) / 1.2, 0, 1);
+      if (appear <= 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const s = 1 + beat * 0.06 + tapEnergy * 0.045;
+
+      for (const gl of glints) {
+        const wave = Math.sin(time * gl.speed + gl.phase);
+        const a = Math.pow(Math.max(0, wave), 7) * appear;
+        if (a < 0.02) continue;
+
+        const x = cx + gl.hx * unit * s;
+        const y = cy - gl.hy * unit * s;
+        const r = gl.size * (0.7 + a * 0.65 + beat * 0.25);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(gl.angle + time * gl.spin);
+        ctx.globalAlpha = a * 0.9;
+        ctx.fillStyle = theme.colors[3];
+
+        // 四角星芒
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * TAU - Math.PI / 2;
+          const rr = i % 2 === 0 ? r : r * 0.17;
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 星芒中心的柔光
+        ctx.globalAlpha = a * 0.5;
+        const halo = r * 2.4;
+        const sp = getSprite(theme.colors[3]);
+        ctx.drawImage(sp, -halo, -halo, halo * 2, halo * 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawParticles(time, beat, elapsed) {
+      const baseScale = 1 + beat * 0.06 + tapEnergy * 0.045;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const p of particles) {
+        const progress = clamp((elapsed - p.delay) / p.dur, 0, 1);
+        const e = easeOutCubic(progress);
+        const breathe = Math.sin(elapsed * 0.8 + p.phase) * 0.004;
+        const s = baseScale + breathe;
+        const tx = cx + p.hx * unit * s + Math.sin(time * p.ws + p.phase) * p.wa;
+        const ty = cy - p.hy * unit * s + Math.cos(time * p.ws * 0.91 + p.phase) * p.wa;
+        const x = p.sx + (tx - p.sx) * e;
+        const y = p.sy + (ty - p.sy) * e;
+
+        const tw = 0.68 + 0.32 * Math.sin(time * p.tw + p.phase);
+        const alpha = p.alpha * tw * clamp(progress * 2.2, 0, 1) + beat * 0.05;
+        const glow = p.glow * (0.9 + tw * 0.16 + beat * 0.22);
+
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.drawImage(getSprite(p.color), x - glow, y - glow, glow * 2, glow * 2);
+      }
+      ctx.restore();
+    }
+
+    function updateAndDrawSparks(dt, time, beat) {
+      if (!sparks.length) return;
+      const alive = [];
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const s of sparks) {
+        s.life += dt;
+        if (s.life >= s.max) continue;
+
+        s.vx *= Math.exp(-1.15 * dt);
+        s.vy = s.vy * Math.exp(-0.9 * dt) - 7 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.spin += dt * 1.6;
+
+        const u = s.life / s.max;
+        const alpha = Math.pow(1 - u, 1.4) * (0.55 + 0.45 * Math.sin(time * s.tw + s.spin));
+        const rad = s.size * (1 - u * 0.45) * (1 + beat * 0.2);
+
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.spin);
+        const sp = getSprite(s.color);
+        ctx.drawImage(sp, -rad * 2.2, -rad * 2.2, rad * 4.4, rad * 4.4);
+
+        // 细小的十字星
+        ctx.globalAlpha = clamp(alpha * 0.8, 0, 1);
+        ctx.fillStyle = theme.colors[3];
+        ctx.fillRect(-rad * 2.6, -rad * 0.16, rad * 5.2, rad * 0.32);
+        ctx.fillRect(-rad * 0.16, -rad * 2.6, rad * 0.32, rad * 5.2);
+        ctx.restore();
+
+        alive.push(s);
+      }
+      ctx.restore();
+      sparks = alive;
+    }
+
+    function drawScene(now, elapsed, dt) {
+      ctx.clearRect(0, 0, W, H);
+
+      const time = elapsed;
+      const beat = heartbeat(time) + tapEnergy * 0.55;
+
+      drawAura(beat);
+      drawMotes(time, dt);
+      drawHeartFill(beat);
+      drawParticles(time, beat, elapsed);
+      drawGlints(time, beat, elapsed);
+      updateAndDrawSparks(dt, time, beat);
+    }
+
+    /* ───────────── 主循环 ───────────── */
+    function frame(now) {
+      if (!W || !H) return;
+
+      const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016);
+      lastFrame = now;
+      const elapsed = (now - startTime) / 1000;
+
+      tapEnergy = Math.max(0, tapEnergy - dt * 1.5);
+
+      if (elapsed > 0.7 && now >= nextSparkAt) {
+        spawnEdgeSpark();
+        nextSparkAt = now + rand(110, 310);
+      }
+
+      drawScene(now, elapsed, dt);
+      requestAnimationFrame(frame);
+    }
+
+    function drawStill() {
+      if (!W || !H) return;
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, W, H);
+      drawScene(performance.now(), 3.2, 0);
+    }
+
+    /* ───────────── 交互 ───────────── */
+    canvas.addEventListener("pointerdown", ev => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const inside = isInsideHeart(x, y);
+
+      burstAt(x, y, inside ? 30 : 10);
+      if (inside) {
+        tapEnergy = Math.min(1.4, tapEnergy + 0.8);
+        announce("怦然心动");
+      }
+      if (reduceMotion) drawStill();
+    });
+
+    canvas.addEventListener("pointermove", ev => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      canvas.style.cursor = isInsideHeart(x, y) ? "pointer" : "default";
+    });
+
+    document.getElementById("replayBtn").addEventListener("click", () => {
+      replay();
+      announce("爱心已重新生成");
+    });
+
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      applyTheme(themeIndex + 1);
+      replay();
+      announce("已换成" + theme.name + "配色");
+    });
+
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const off = document.createElement("canvas");
+      off.width = canvas.width;
+      off.height = canvas.height;
+      const c = off.getContext("2d");
+
+      const bg = c.createLinearGradient(0, 0, 0, off.height);
+      bg.addColorStop(0, "#09050f");
+      bg.addColorStop(0.46, theme.bg);
+      bg.addColorStop(1, "#050308");
+      c.fillStyle = bg;
+      c.fillRect(0, 0, off.width, off.height);
+
+      // 画布内的柔光
+      const halo = c.createRadialGradient(off.width / 2, off.height / 2, 0, off.width / 2, off.height / 2, Math.max(off.width, off.height) * 0.5);
+      halo.addColorStop(0, rgba(theme.rgb, 0.15));
+      halo.addColorStop(0.6, rgba(theme.rgb, 0.03));
+      halo.addColorStop(1, rgba(theme.rgb, 0));
+      c.fillStyle = halo;
+      c.fillRect(0, 0, off.width, off.height);
+
+      c.drawImage(canvas, 0, 0);
+      c.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+      const fs = clamp(W * 0.021, 14, 22);
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = '600 ' + fs + 'px "Noto Serif SC","Songti SC","STSong","SimSun",serif';
+      c.fillStyle = "rgba(255, 240, 247, 0.84)";
+      c.fillText("为你，生成一颗心", W / 2, H - Math.max(26, fs * 1.8));
+
+      off.toBlob(blob => {
+        if (!blob) {
+          announce("保存失败，请再试一次");
+          return;
+        }
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = "爱心.png";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        announce("图片已保存到下载文件夹");
+      }, "image/png");
+    });
+
+    /* ───────────── 启动 ───────────── */
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(resize, 80);
+    });
+
+    applyTheme(0);
+    resize();
+    createParticles();
+    createMotes();
+    startTime = performance.now();
+
+    if (reduceMotion) {
+      drawStill();
+    } else {
+      requestAnimationFrame(frame);
+    }
+  })();
+  </script>
+</body>
+</html>
